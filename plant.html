@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>我的绿植 · WorkBuddy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .plant-card {
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      border-radius: var(--r-lg);
+      padding: 14px;
+    }
+    .plant-card + .plant-card { margin-top: 12px; }
+    .plant-head { display: flex; gap: 12px; align-items: center; }
+    .plant-emoji {
+      width: 52px; height: 52px;
+      border-radius: var(--r);
+      background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px;
+      flex-shrink: 0;
+    }
+    .plant-name { font-size: 16px; font-weight: 600; }
+    .plant-meta { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+    .water-status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: var(--r);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13px;
+    }
+    .water-due { background: #fef3c7; color: #92400e; }
+    .water-ok { background: #dcfce7; color: #166534; }
+    .water-over { background: #fee2e2; color: #991b1b; }
+    .water-btn {
+      padding: 4px 12px; border-radius: 14px;
+      background: var(--c-plant); color: #fff;
+      font-size: 12px; font-weight: 600;
+    }
+    .water-btn:active { transform: scale(0.95); }
+    .plant-log { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+    .plant-log-entry { display: flex; gap: 8px; font-size: 12px; color: var(--text-3); padding: 3px 0; }
+    .plant-log-entry .act { color: var(--text-2); font-weight: 500; min-width: 50px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="navbar"></div>
+  <div class="page" id="page"></div>
+  <button class="fab" onclick="openPlant()"></button>
+</div>
+<script src="app.js"></script>
+<script>
+const KEY = 'plants';
+const ACTIONS = ['浇水', '施肥', '修剪', '换盆', '观察'];
+
+document.querySelector('.navbar').innerHTML = `
+  <div class="nav-left"><button class="icon-btn" onclick="history.back()">${W.icon.back}</button></div>
+  <h1>我的绿植</h1>
+  <div class="nav-right"></div>`;
+document.querySelector('.fab').innerHTML = W.icon.plus;
+
+function load() { return W.store.get(KEY, []); }
+function save(list) { W.store.set(KEY, list); }
+
+function waterState(p) {
+  if (!p.nextWater) return { cls: 'water-ok', text: '未设置提醒', days: null };
+  const d = W.date.daysTo(p.nextWater);
+  if (d < 0) return { cls: 'water-over', text: `已逾期 ${-d} 天`, days: d };
+  if (d === 0) return { cls: 'water-due', text: '今天需要浇水', days: 0 };
+  if (d <= 2) return { cls: 'water-due', text: `${d} 天后浇水`, days: d };
+  return { cls: 'water-ok', text: `${d} 天后浇水`, days: d };
+}
+
+function render() {
+  const list = load().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  let html = '';
+  if (list.length === 0) html += W.empty('还没有绿植，点击 + 添加');
+  else {
+    list.forEach(p => {
+      const ws = waterState(p);
+      const logs = (p.logs || []).slice().reverse().slice(0, 3);
+      html += `<div class="plant-card fade-in">
+        <div class="plant-head">
+          <div class="plant-emoji">${p.emoji || '🪴'}</div>
+          <div class="grow">
+            <div class="between">
+              <span class="plant-name">${W.esc(p.name)}</span>
+              <div class="row">
+                <button class="icon-btn" onclick="openPlant('${p.id}')">${W.icon.edit}</button>
+                <button class="icon-btn" onclick="delPlant('${p.id}')">${W.icon.trash}</button>
+              </div>
+            </div>
+            <div class="plant-meta">
+              ${p.species ? W.esc(p.species) : ''}
+              ${p.location ? ' · ' + W.esc(p.location) : ''}
+              ${p.acquired ? ' · ' + W.date.daysTo(p.acquired) + '天前入手' : ''}
+            </div>
+          </div>
+        </div>
+        <div class="water-status ${ws.cls}">
+          <span>💧 ${ws.text}</span>
+          <button class="water-btn" onclick="water('${p.id}')">已浇水</button>
+        </div>
+        ${logs.length > 0 ? `<div class="plant-log">
+          ${logs.map(l => `<div class="plant-log-entry"><span class="act">${W.esc(l.act)}</span><span>${l.date} ${l.note ? ' · ' + W.esc(l.note) : ''}</span></div>`).join('')}
+        </div>` : ''}
+        <div class="row" style="margin-top:10px;gap:8px">
+          <button class="btn btn-ghost btn-sm grow" onclick="addLog('${p.id}')">记录养护</button>
+        </div>
+      </div>`;
+    });
+  }
+  document.getElementById('page').innerHTML = html;
+}
+
+function openPlant(id) {
+  const list = load();
+  const p = id ? list.find(x => x.id === id) : null;
+  W.sheet.open(`
+    <div class="sheet-title">${id ? '编辑绿植' : '添加绿植'}</div>
+    <div class="row" style="gap:12px">
+      <div class="field" style="width:80px">
+        <label>图标</label>
+        <input class="input" id="p_emoji" style="text-align:center;font-size:20px" maxlength="2" value="${p ? W.esc(p.emoji || '🪴') : '🪴'}">
+      </div>
+      <div class="field grow">
+        <label>名称</label>
+        <input class="input" id="p_name" placeholder="如：绿萝、龟背竹" value="${p ? W.esc(p.name) : ''}">
+      </div>
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>品种（可选）</label>
+        <input class="input" id="p_species" placeholder="如：天南星科" value="${p ? W.esc(p.species || '') : ''}">
+      </div>
+      <div class="field grow">
+        <label>摆放位置</label>
+        <input class="input" id="p_location" placeholder="如：阳台" value="${p ? W.esc(p.location || '') : ''}">
+      </div>
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>入手日期</label>
+        <input class="input" id="p_acquired" type="date" value="${p ? (p.acquired || '') : ''}">
+      </div>
+      <div class="field grow">
+        <label>浇水周期（天）</label>
+        <input class="input" id="p_cycle" type="number" inputmode="numeric" placeholder="如：7" value="${p ? (p.cycle || '') : ''}">
+      </div>
+    </div>
+    <button class="btn btn-block" style="background:var(--c-plant);margin-top:8px" onclick="savePlant('${id || ''}')">保存</button>
+  `);
+}
+
+function savePlant(id) {
+  const name = document.getElementById('p_name').value.trim();
+  if (!name) { W.toast('请填写名称'); return; }
+  const cycle = Number(document.getElementById('p_cycle').value) || 0;
+  const list = load();
+  const data = {
+    emoji: document.getElementById('p_emoji').value.trim() || '🪴',
+    name,
+    species: document.getElementById('p_species').value.trim(),
+    location: document.getElementById('p_location').value.trim(),
+    acquired: document.getElementById('p_acquired').value,
+    cycle
+  };
+  if (id) {
+    const i = list.findIndex(x => x.id === id);
+    if (i >= 0) Object.assign(list[i], data);
+  } else {
+    data.id = W.uid();
+    data.logs = [];
+    data.nextWater = cycle > 0 ? W.date.fmt(new Date(Date.now() + cycle * 86400000)) : '';
+    list.push(data);
+  }
+  save(list); W.sheet.close(); W.toast('已保存'); render();
+}
+
+function water(id) {
+  const list = load();
+  const p = list.find(x => x.id === id);
+  if (!p) return;
+  const today = W.date.today();
+  p.logs = p.logs || [];
+  p.logs.push({ act: '浇水', date: today, note: '' });
+  if (p.cycle > 0) {
+    p.nextWater = W.date.fmt(new Date(Date.now() + p.cycle * 86400000));
+  } else {
+    p.nextWater = '';
+  }
+  save(list); W.toast('已记录浇水'); render();
+}
+
+function addLog(id) {
+  const list = load();
+  const p = list.find(x => x.id === id);
+  if (!p) return;
+  const actOpts = ACTIONS.map(a => `<option value="${a}">${a}</option>`).join('');
+  W.sheet.open(`
+    <div class="sheet-title">记录养护</div>
+    <div class="field">
+      <label>操作类型</label>
+      <select class="select" id="log_act">${actOpts}</select>
+    </div>
+    <div class="field">
+      <label>备注</label>
+      <input class="input" id="log_note" placeholder="如：叶片发黄、长新叶">
+    </div>
+    <button class="btn btn-block" style="background:var(--c-plant);margin-top:8px" onclick="saveLog('${id}')">保存</button>
+  `);
+}
+
+function saveLog(id) {
+  const list = load();
+  const p = list.find(x => x.id === id);
+  if (!p) return;
+  const act = document.getElementById('log_act').value;
+  const note = document.getElementById('log_note').value.trim();
+  p.logs = p.logs || [];
+  p.logs.push({ act, date: W.date.today(), note });
+  if (act === '浇水' && p.cycle > 0) {
+    p.nextWater = W.date.fmt(new Date(Date.now() + p.cycle * 86400000));
+  } else if (act === '施肥' && p.fertCycle > 0) {
+    // 可扩展
+  }
+  save(list); W.sheet.close(); W.toast('已记录'); render();
+}
+
+function delPlant(id) {
+  W.confirm('删除这株绿植及其记录？', () => {
+    save(load().filter(x => x.id !== id)); W.toast('已删除'); render();
+  });
+}
+
+render();
+</script>
+</body>
+</html>
