@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>我的手工 · WorkBuddy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .craft-card {
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      border-radius: var(--r-lg);
+      overflow: hidden;
+    }
+    .craft-card + .craft-card { margin-top: 12px; }
+    .craft-cover { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: linear-gradient(135deg, #ccfbf1, #f0fdfa); display: flex; align-items: center; justify-content: center; font-size: 40px; }
+    .craft-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .craft-body { padding: 14px 16px; }
+    .craft-title { font-size: 16px; font-weight: 600; }
+    .craft-meta { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+
+    .progress-bar { height: 6px; background: var(--bg-soft); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+    .progress-fill { height: 100%; background: var(--c-craft); border-radius: 3px; transition: width 0.3s; }
+    .progress-text { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); margin-top: 5px; }
+
+    .status-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+    .status-doing { background: #fef3c7; color: #92400e; }
+    .status-done { background: #dcfce7; color: #166534; }
+    .status-pause { background: #f1f5f9; color: #475569; }
+
+    .mat-chip { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11px; background: var(--bg-soft); color: var(--text-2); margin: 2px 4px 2px 0; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="navbar"></div>
+  <div class="page" id="page"></div>
+  <button class="fab" onclick="openForm()"></button>
+</div>
+<script src="app.js"></script>
+<script>
+const KEY = 'craft';
+const STATUS = { doing: '制作中', done: '已完成', pause: '已暂停' };
+const EMOJIS = ['🧶','🪡','🧵','🎨','🪵','🧷','📐','✂️','🪡','💍'];
+
+document.querySelector('.navbar').innerHTML = `
+  <div class="nav-left"><button class="icon-btn" onclick="history.back()">${W.icon.back}</button></div>
+  <h1>我的手工</h1>
+  <div class="nav-right"></div>`;
+document.querySelector('.fab').innerHTML = W.icon.plus;
+
+function load() { return W.store.get(KEY, []); }
+function save(list) { W.store.set(KEY, list); }
+
+function render() {
+  const list = load().sort((a, b) => {
+    const order = { doing: 0, pause: 1, done: 2 };
+    return (order[a.status] ?? 9) - (order[b.status] ?? 9) || (b.updatedAt || '').localeCompare(a.updatedAt || '');
+  });
+  let html = '';
+
+  // 统计
+  const doing = list.filter(x => x.status === 'doing').length;
+  const done = list.filter(x => x.status === 'done').length;
+  html += `<div class="row" style="gap:10px;margin-bottom:14px">
+    <div class="stat-card-s" style="flex:1;background:var(--bg-card);border:1px solid var(--line-soft);border-radius:var(--r);padding:12px;text-align:center"><div class="n" style="font-size:18px;font-weight:700;color:var(--c-craft)">${doing}</div><div class="t" style="font-size:11px;color:var(--text-3)">制作中</div></div>
+    <div class="stat-card-s" style="flex:1;background:var(--bg-card);border:1px solid var(--line-soft);border-radius:var(--r);padding:12px;text-align:center"><div class="n" style="font-size:18px;font-weight:700;color:var(--success)">${done}</div><div class="t" style="font-size:11px;color:var(--text-3)">已完成</div></div>
+    <div class="stat-card-s" style="flex:1;background:var(--bg-card);border:1px solid var(--line-soft);border-radius:var(--r);padding:12px;text-align:center"><div class="n" style="font-size:18px;font-weight:700">${list.length}</div><div class="t" style="font-size:11px;color:var(--text-3)">总计</div></div>
+  </div>`;
+
+  html += `<div class="section-title">作品存档</div>`;
+  if (list.length === 0) html += W.empty('还没有作品，点击 + 创建');
+  else {
+    list.forEach(c => {
+      const progress = c.progress || 0;
+      html += `<div class="craft-card fade-in" onclick="openForm('${c.id}')">
+        <div class="craft-cover">${c.cover ? `<img src="${c.cover}">` : (c.emoji || EMOJIS[0])}</div>
+        <div class="craft-body">
+          <div class="between">
+            <span class="craft-title">${W.esc(c.name)}</span>
+            <span class="status-tag status-${c.status}">${STATUS[c.status]}</span>
+          </div>
+          <div class="craft-meta">
+            ${c.type ? W.esc(c.type) : ''}
+            ${c.start ? ' · 始于 ' + c.start : ''}
+            ${c.end && c.status === 'done' ? ' · 完成于 ' + c.end : ''}
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${progress}%"></div></div>
+          <div class="progress-text"><span>进度</span><span>${progress}%</span></div>
+          ${c.materials && c.materials.length ? `<div style="margin-top:8px">${c.materials.map(m => `<span class="mat-chip">${W.esc(m)}</span>`).join('')}</div>` : ''}
+          ${c.note ? `<div class="small muted" style="margin-top:8px;white-space:pre-wrap">${W.esc(c.note)}</div>` : ''}
+        </div>
+      </div>`;
+    });
+  }
+  document.getElementById('page').innerHTML = html;
+}
+
+function openForm(id) {
+  const list = load();
+  const c = id ? list.find(x => x.id === id) : null;
+  const statusOpts = Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${c && c.status === k ? 'selected' : (!c && k === 'doing' ? 'selected' : '')}>${v}</option>`).join('');
+  const emojiOpts = EMOJIS.map(e => `<option value="${e}" ${c && c.emoji === e ? 'selected' : ''}>${e}</option>`).join('');
+  const materialsStr = c && c.materials ? c.materials.join('、') : '';
+  W.sheet.open(`
+    <div class="sheet-title">${id ? '编辑作品' : '新建作品'}</div>
+    <div class="row" style="gap:12px">
+      <div class="field" style="width:90px">
+        <label>图标</label>
+        <select class="select" id="c_emoji" style="font-size:18px">${emojiOpts}</select>
+      </div>
+      <div class="field grow">
+        <label>作品名称</label>
+        <input class="input" id="c_name" placeholder="如：羊毛毡小猫" value="${c ? W.esc(c.name) : ''}">
+      </div>
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>类型</label>
+        <input class="input" id="c_type" placeholder="如：编织、陶艺" value="${c ? W.esc(c.type || '') : ''}">
+      </div>
+      <div class="field grow">
+        <label>状态</label>
+        <select class="select" id="c_status">${statusOpts}</select>
+      </div>
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>开始日期</label>
+        <input class="input" id="c_start" type="date" value="${c ? (c.start || '') : W.date.today()}">
+      </div>
+      <div class="field grow">
+        <label>完成日期</label>
+        <input class="input" id="c_end" type="date" value="${c ? (c.end || '') : ''}">
+      </div>
+    </div>
+    <div class="field">
+      <label>制作进度：<span id="progVal">${c ? (c.progress || 0) : 0}</span>%</label>
+      <input type="range" id="c_progress" min="0" max="100" value="${c ? (c.progress || 0) : 0}" style="width:100%;accent-color:var(--c-craft)">
+    </div>
+    <div class="field">
+      <label>材料（用顿号分隔）</label>
+      <input class="input" id="c_materials" placeholder="如：羊毛、戳针、泡沫垫" value="${W.esc(materialsStr)}">
+    </div>
+    <div class="field">
+      <label>封面图（可选）</label>
+      <input class="input" id="c_cover" type="file" accept="image/*">
+    </div>
+    <div class="field">
+      <label>制作笔记</label>
+      <textarea class="textarea" id="c_note" rows="3" placeholder="心得、步骤…">${c ? W.esc(c.note || '') : ''}</textarea>
+    </div>
+    ${id ? `<button class="btn btn-danger btn-block" style="margin-top:8px" onclick="delItem('${id}')">删除</button>` : ''}
+    <button class="btn btn-block" style="background:var(--c-craft);margin-top:8px" onclick="saveForm('${id || ''}')">保存</button>
+  `);
+  const progInput = document.getElementById('c_progress');
+  const progVal = document.getElementById('progVal');
+  progInput.oninput = () => progVal.textContent = progInput.value;
+  setTimeout(() => document.getElementById('c_name').focus(), 300);
+}
+
+function saveForm(id) {
+  const name = document.getElementById('c_name').value.trim();
+  if (!name) { W.toast('请填写名称'); return; }
+  const data = {
+    emoji: document.getElementById('c_emoji').value,
+    name,
+    type: document.getElementById('c_type').value.trim(),
+    status: document.getElementById('c_status').value,
+    start: document.getElementById('c_start').value,
+    end: document.getElementById('c_end').value,
+    progress: Number(document.getElementById('c_progress').value),
+    materials: document.getElementById('c_materials').value.split(/[、,，]/).map(s => s.trim()).filter(Boolean),
+    note: document.getElementById('c_note').value.trim(),
+    updatedAt: W.date.now()
+  };
+  function done(cover) {
+    if (cover !== undefined) data.cover = cover;
+    const list = load();
+    if (id) {
+      const i = list.findIndex(x => x.id === id);
+      if (i >= 0) { Object.assign(list[i], data); if (cover === undefined) delete data.cover; }
+    } else {
+      data.id = W.uid();
+      data.createdAt = W.date.now();
+      list.push(data);
+    }
+    save(list); W.sheet.close(); W.toast('已保存'); render();
+  }
+  const file = document.getElementById('c_cover').files[0];
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = e => done(e.target.result);
+    reader.readAsDataURL(file);
+  } else done();
+}
+
+function delItem(id) {
+  W.confirm('删除这个作品？', () => {
+    save(load().filter(x => x.id !== id)); W.sheet.close(); W.toast('已删除'); render();
+  });
+}
+
+render();
+</script>
+</body>
+</html>
