@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>我的三咪 · WorkBuddy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .cat-tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 4px; }
+    .cat-tabs::-webkit-scrollbar { display: none; }
+    .cat-tab {
+      flex: 0 0 auto;
+      padding: 8px 16px;
+      border-radius: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-2);
+    }
+    .cat-tab.active { background: var(--c-cat); color: #fff; border-color: var(--c-cat); }
+    .cat-tab.add { border-style: dashed; color: var(--text-3); }
+
+    .cat-profile {
+      background: linear-gradient(135deg, #fffbeb, #fff);
+      border-radius: var(--r-lg);
+      padding: 16px;
+      border: 1px solid var(--line-soft);
+      margin-bottom: 14px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+    .cat-avatar {
+      width: 64px; height: 64px;
+      border-radius: 50%;
+      background: var(--c-cat);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px;
+      flex-shrink: 0;
+      color: #fff;
+      overflow: hidden;
+    }
+    .cat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .cat-name { font-size: 17px; font-weight: 700; }
+    .cat-info { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+
+    .log-item {
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      border-radius: var(--r);
+      padding: 14px 16px;
+    }
+    .log-item + .log-item { margin-top: 8px; }
+    .log-type { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+    .type-feed { background: #fef3c7; color: #92400e; }
+    .type-photo { background: #fce7f3; color: #9d174d; }
+    .type-note { background: #dcfce7; color: #166534; }
+    .type-health { background: #dbeafe; color: #1e40af; }
+
+    .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+    .photo-cell { aspect-ratio: 1; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-soft); }
+    .photo-cell img { width: 100%; height: 100%; object-fit: cover; }
+    .photo-add { aspect-ratio: 1; border-radius: var(--r-sm); border: 1px dashed var(--line); display: flex; align-items: center; justify-content: center; color: var(--text-3); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="navbar"></div>
+  <div class="page" id="page"></div>
+  <button class="fab" onclick="openLog()"></button>
+</div>
+<script src="app.js"></script>
+<script>
+const KEY_CAT = 'cats';
+const KEY_LOG = 'cat_logs';
+const LOG_TYPES = { feed: '喂养', photo: '照片', note: '日常', health: '健康' };
+
+document.querySelector('.navbar').innerHTML = `
+  <div class="nav-left"><button class="icon-btn" onclick="history.back()">${W.icon.back}</button></div>
+  <h1>我的三咪</h1>
+  <div class="nav-right"><button class="icon-btn" onclick="openCat()">${W.icon.plus}</button></div>`;
+document.querySelector('.fab').innerHTML = W.icon.plus;
+
+function loadCats() { return W.store.get(KEY_CAT, []); }
+function saveCats(l) { W.store.set(KEY_CAT, l); }
+function loadLogs() { return W.store.get(KEY_LOG, []); }
+function saveLogs(l) { W.store.set(KEY_LOG, l); }
+
+let curCatId = '';
+
+function render() {
+  const cats = loadCats();
+  if (curCatId === '' && cats.length > 0) curCatId = cats[0].id;
+  const logs = loadLogs();
+
+  let html = `<div class="cat-tabs">`;
+  cats.forEach(c => {
+    html += `<div class="cat-tab ${c.id === curCatId ? 'active' : ''}" onclick="switchCat('${c.id}')">${W.esc(c.name)}</div>`;
+  });
+  html += `<div class="cat-tab add" onclick="openCat()">+ 添加</div></div>`;
+
+  if (cats.length === 0) {
+    html += W.empty('还没有猫咪档案，点击「添加」创建');
+    document.getElementById('page').innerHTML = html;
+    return;
+  }
+
+  const cat = cats.find(c => c.id === curCatId) || cats[0];
+  curCatId = cat.id;
+  const catLogs = logs.filter(x => x.catId === cat.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const photos = catLogs.filter(x => x.type === 'photo' && x.photo);
+
+  html += `<div class="cat-profile">
+    <div class="cat-avatar">${cat.photo ? `<img src="${cat.photo}">` : '🐱'}</div>
+    <div class="grow">
+      <div class="cat-name">${W.esc(cat.name)}</div>
+      <div class="cat-info">
+        ${cat.breed ? W.esc(cat.breed) : ''}
+        ${cat.birthday ? ' · ' + W.date.daysTo(cat.birthday) + '天前出生' : ''}
+        ${!cat.breed && !cat.birthday ? '点击编辑补充信息' : ''}
+      </div>
+    </div>
+    <button class="icon-btn" onclick="openCat('${cat.id}')">${W.icon.edit}</button>
+  </div>`;
+
+  html += `<div class="section-title">照片墙</div>`;
+  if (photos.length === 0) {
+    html += `<div class="card" style="text-align:center;color:var(--text-3);font-size:13px;padding:24px">还没有照片</div>`;
+  } else {
+    html += `<div class="photo-grid">`;
+    photos.slice(0, 9).forEach(p => {
+      html += `<div class="photo-cell" onclick="viewPhoto('${p.id}')"><img src="${p.photo}"></div>`;
+    });
+    html += `</div>`;
+  }
+
+  html += `<div class="section-title">日常记录</div>`;
+  if (catLogs.length === 0) html += W.empty('还没有记录，点击 + 添加');
+  else {
+    catLogs.forEach(x => {
+      html += `<div class="log-item fade-in">
+        <div class="between">
+          <span class="log-type type-${x.type}">${LOG_TYPES[x.type]}</span>
+          <span class="tiny muted">${W.date.fmt(new Date(x.createdAt))}</span>
+        </div>
+        ${x.title ? `<div style="margin-top:8px;font-weight:500">${W.esc(x.title)}</div>` : ''}
+        ${x.note ? `<div class="small muted" style="margin-top:4px;white-space:pre-wrap">${W.esc(x.note)}</div>` : ''}
+        ${x.type === 'feed' && x.food ? `<div class="small muted" style="margin-top:4px">食物：${W.esc(x.food)}${x.amount ? ' · ' + W.esc(x.amount) : ''}</div>` : ''}
+        <div class="row" style="margin-top:8px;justify-content:flex-end">
+          <button class="icon-btn btn-sm" onclick="editLog('${x.id}')">${W.icon.edit}</button>
+          <button class="icon-btn btn-sm" onclick="delLog('${x.id}')">${W.icon.trash}</button>
+        </div>
+      </div>`;
+    });
+  }
+  document.getElementById('page').innerHTML = html;
+}
+
+function switchCat(id) { curCatId = id; render(); }
+
+function openCat(id) {
+  const cats = loadCats();
+  const cat = id ? cats.find(c => c.id === id) : null;
+  W.sheet.open(`
+    <div class="sheet-title">${id ? '编辑猫咪' : '添加猫咪'}</div>
+    <div class="field">
+      <label>名字</label>
+      <input class="input" id="c_name" placeholder="如：三花、橘座" value="${cat ? W.esc(cat.name) : ''}">
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>品种（可选）</label>
+        <input class="input" id="c_breed" placeholder="如：英短、田园" value="${cat ? W.esc(cat.breed || '') : ''}">
+      </div>
+      <div class="field grow">
+        <label>生日（可选）</label>
+        <input class="input" id="c_birthday" type="date" value="${cat ? (cat.birthday || '') : ''}">
+      </div>
+    </div>
+    <div class="field">
+      <label>头像（可选）</label>
+      <input class="input" id="c_photo" type="file" accept="image/*">
+    </div>
+    <button class="btn btn-block" style="background:var(--c-cat);margin-top:8px" onclick="saveCat('${id || ''}')">保存</button>
+  `);
+  setTimeout(() => document.getElementById('c_name').focus(), 300);
+}
+
+function saveCat(id) {
+  const name = document.getElementById('c_name').value.trim();
+  if (!name) { W.toast('请填写名字'); return; }
+  const cats = loadCats();
+  const data = {
+    name,
+    breed: document.getElementById('c_breed').value.trim(),
+    birthday: document.getElementById('c_birthday').value
+  };
+  const fileInput = document.getElementById('c_photo');
+  function done(photo) {
+    if (photo) data.photo = photo;
+    if (id) {
+      const i = cats.findIndex(c => c.id === id);
+      if (i >= 0) Object.assign(cats[i], data);
+    } else {
+      data.id = W.uid();
+      cats.push(data);
+      curCatId = data.id;
+    }
+    saveCats(cats); W.sheet.close(); W.toast('已保存'); render();
+  }
+  if (fileInput.files[0]) {
+    const reader = new FileReader();
+    reader.onload = e => done(e.target.result);
+    reader.readAsDataURL(fileInput.files[0]);
+  } else done();
+}
+
+function openLog(id) {
+  if (loadCats().length === 0) { W.toast('请先添加猫咪'); return; }
+  editLog(id);
+}
+
+function editLog(id) {
+  const logs = loadLogs();
+  const item = id ? logs.find(x => x.id === id) : null;
+  const cats = loadCats();
+  const catOpts = cats.map(c => `<option value="${c.id}" ${item ? item.catId === c.id : c.id === curCatId ? 'selected' : ''}>${W.esc(c.name)}</option>`).join('');
+  const typeOpts = Object.entries(LOG_TYPES).map(([k, v]) => `<option value="${k}" ${item && item.type === k ? 'selected' : ''}>${v}</option>`).join('');
+  W.sheet.open(`
+    <div class="sheet-title">${id ? '编辑记录' : '添加记录'}</div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>猫咪</label>
+        <select class="select" id="l_cat">${catOpts}</select>
+      </div>
+      <div class="field grow">
+        <label>类型</label>
+        <select class="select" id="l_type">${typeOpts}</select>
+      </div>
+    </div>
+    <div class="field">
+      <label>标题</label>
+      <input class="input" id="l_title" placeholder="简短描述" value="${item ? W.esc(item.title || '') : ''}">
+    </div>
+    <div class="field" id="feedFields" style="display:none">
+      <div class="row" style="gap:12px">
+        <div class="grow"><label>食物</label><input class="input" id="l_food" placeholder="如：猫粮、罐头" value="${item ? W.esc(item.food || '') : ''}"></div>
+        <div class="grow"><label>份量</label><input class="input" id="l_amount" placeholder="如：30g" value="${item ? W.esc(item.amount || '') : ''}"></div>
+      </div>
+    </div>
+    <div class="field">
+      <label>详情</label>
+      <textarea class="textarea" id="l_note" rows="3" placeholder="详细记录…">${item ? W.esc(item.note || '') : ''}</textarea>
+    </div>
+    <div class="field" id="photoField" style="display:none">
+      <label>照片</label>
+      <input class="input" id="l_photo" type="file" accept="image/*">
+    </div>
+    <button class="btn btn-block" style="background:var(--c-cat);margin-top:8px" onclick="saveLog('${id || ''}')">保存</button>
+  `);
+  function toggle() {
+    const t = document.getElementById('l_type').value;
+    document.getElementById('feedFields').style.display = t === 'feed' ? '' : 'none';
+    document.getElementById('photoField').style.display = t === 'photo' ? '' : 'none';
+  }
+  document.getElementById('l_type').onchange = toggle;
+  toggle();
+}
+
+function saveLog(id) {
+  const logs = loadLogs();
+  const type = document.getElementById('l_type').value;
+  const data = {
+    catId: document.getElementById('l_cat').value,
+    type,
+    title: document.getElementById('l_title').value.trim(),
+    note: document.getElementById('l_note').value.trim()
+  };
+  if (type === 'feed') {
+    data.food = document.getElementById('l_food').value.trim();
+    data.amount = document.getElementById('l_amount').value.trim();
+  }
+  function done(photo) {
+    if (photo) data.photo = photo;
+    if (id) {
+      const i = logs.findIndex(x => x.id === id);
+      if (i >= 0) Object.assign(logs[i], data);
+    } else {
+      data.id = W.uid();
+      data.createdAt = W.date.now();
+      logs.push(data);
+    }
+    saveLogs(logs); W.sheet.close(); W.toast('已保存'); render();
+  }
+  if (type === 'photo') {
+    const f = document.getElementById('l_photo').files[0];
+    if (f) {
+      const reader = new FileReader();
+      reader.onload = e => done(e.target.result);
+      reader.readAsDataURL(f);
+    } else done(item ? item.photo : null);
+  } else done();
+}
+
+function delLog(id) {
+  W.confirm('删除这条记录？', () => {
+    saveLogs(loadLogs().filter(x => x.id !== id)); W.toast('已删除'); render();
+  });
+}
+
+function viewPhoto(id) {
+  const log = loadLogs().find(x => x.id === id);
+  if (!log || !log.photo) return;
+  W.sheet.open(`<img src="${log.photo}" style="width:100%;border-radius:var(--r);margin-top:8px"><div class="small muted" style="text-align:center;margin-top:8px">${W.esc(log.title || '')}</div>`);
+}
+
+render();
+</script>
+</body>
+</html>
