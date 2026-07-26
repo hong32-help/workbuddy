@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>日程待办 · WorkBuddy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .todo-stats { display: flex; gap: 12px; margin-bottom: 14px; }
+    .todo-stats .card { flex: 1; padding: 14px; text-align: center; }
+    .todo-stats .n { font-size: 24px; font-weight: 700; }
+    .todo-stats .t { font-size: 12px; color: var(--text-3); }
+    .todo-stats .done-n { color: var(--success); }
+    .todo-stats .todo-n { color: var(--c-todo); }
+
+    .todo-item {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 14px 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      border-radius: var(--r);
+    }
+    .todo-item + .todo-item { margin-top: 8px; }
+    .todo-check {
+      width: 22px; height: 22px;
+      border: 2px solid var(--line);
+      border-radius: 6px;
+      flex-shrink: 0;
+      margin-top: 1px;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.15s;
+    }
+    .todo-check svg { width: 14px; height: 14px; color: #fff; opacity: 0; }
+    .todo-item.done .todo-check { background: var(--success); border-color: var(--success); }
+    .todo-item.done .todo-check svg { opacity: 1; }
+    .todo-item.done .todo-text { text-decoration: line-through; color: var(--text-3); }
+    .todo-text { font-size: 15px; word-break: break-word; flex: 1; }
+    .todo-meta { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+    .prio-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+    .prio-high { background: var(--danger); }
+    .prio-mid { background: var(--warn); }
+    .prio-low { background: var(--text-3); }
+    .filter-bar { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
+    .filter-bar::-webkit-scrollbar { display: none; }
+    .filter-btn { flex: 0 0 auto; padding: 6px 14px; border-radius: 20px; font-size: 13px; background: var(--bg-card); border: 1px solid var(--line-soft); color: var(--text-2); }
+    .filter-btn.active { background: var(--text); color: #fff; border-color: var(--text); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="navbar"></div>
+  <div class="page" id="page"></div>
+  <button class="fab" onclick="openForm()"></button>
+</div>
+<script src="app.js"></script>
+<script>
+const KEY = 'todo';
+document.querySelector('.navbar').innerHTML = `
+  <div class="nav-left"><button class="icon-btn" onclick="history.back()">${W.icon.back}</button></div>
+  <h1>日程待办</h1>
+  <div class="nav-right"></div>`;
+document.querySelector('.fab').innerHTML = W.icon.plus;
+
+let curFilter = 'all'; // all | todo | done
+
+function load() { return W.store.get(KEY, []); }
+function save(list) { W.store.set(KEY, list); }
+
+function render() {
+  const list = load().sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    return (a.prio === 'high' ? 0 : a.prio === 'mid' ? 1 : 2) - (b.prio === 'high' ? 0 : b.prio === 'mid' ? 1 : 2);
+  });
+  const doneN = list.filter(x => x.done).length;
+  const todoN = list.length - doneN;
+
+  let html = `<div class="todo-stats">
+    <div class="card"><div class="n todo-n">${todoN}</div><div class="t">待完成</div></div>
+    <div class="card"><div class="n done-n">${doneN}</div><div class="t">已完成</div></div>
+    <div class="card"><div class="n">${list.length}</div><div class="t">总计</div></div>
+  </div>`;
+
+  html += `<div class="filter-bar">
+    <button class="filter-btn ${curFilter === 'all' ? 'active' : ''}" onclick="setFilter('all')">全部</button>
+    <button class="filter-btn ${curFilter === 'todo' ? 'active' : ''}" onclick="setFilter('todo')">待完成</button>
+    <button class="filter-btn ${curFilter === 'done' ? 'active' : ''}" onclick="setFilter('done')">已完成</button>
+  </div>`;
+
+  let show = list;
+  if (curFilter === 'todo') show = list.filter(x => !x.done);
+  if (curFilter === 'done') show = list.filter(x => x.done);
+
+  if (show.length === 0) { html += W.empty(curFilter === 'done' ? '还没有已完成的任务' : '暂无待办，点击 + 添加'); }
+  else {
+    show.forEach(x => {
+      const pname = { high: '高', mid: '中', low: '低' }[x.prio];
+      html += `<div class="todo-item ${x.done ? 'done' : ''} fade-in">
+        <div class="todo-check" onclick="toggle('${x.id}')">${W.icon.check}</div>
+        <div class="grow" onclick="toggle('${x.id}')" style="flex:1;min-width:0">
+          <div class="todo-text">${W.esc(x.title)}</div>
+          ${x.note || x.due ? `<div class="todo-meta">
+            <span class="prio-dot prio-${x.prio}"></span>${pname}优先级
+            ${x.due ? ' · 截止 ' + x.due : ''}
+            ${x.note ? ' · ' + W.esc(x.note) : ''}
+          </div>` : `<div class="todo-meta"><span class="prio-dot prio-${x.prio}"></span>${pname}优先级</div>`}
+        </div>
+        <div class="row">
+          <button class="icon-btn" onclick="editItem('${x.id}')">${W.icon.edit}</button>
+          <button class="icon-btn" onclick="delItem('${x.id}')">${W.icon.trash}</button>
+        </div>
+      </div>`;
+    });
+  }
+  document.getElementById('page').innerHTML = html;
+}
+
+function setFilter(f) { curFilter = f; render(); }
+
+function toggle(id) {
+  const list = load();
+  const i = list.findIndex(x => x.id === id);
+  if (i >= 0) { list[i].done = !list[i].done; save(list); render(); }
+}
+
+function openForm(id) {
+  const list = load();
+  const item = id ? list.find(x => x.id === id) : null;
+  const prioOpts = [['high','高'],['mid','中'],['low','低']].map(([k,v]) =>
+    `<option value="${k}" ${item && item.prio === k ? 'selected' : (!item && k === 'mid' ? 'selected' : '')}>${v}</option>`
+  ).join('');
+  W.sheet.open(`
+    <div class="sheet-title">${id ? '编辑任务' : '新建待办'}</div>
+    <div class="field">
+      <label>任务</label>
+      <input class="input" id="f_title" placeholder="如：取快递、写周报" value="${item ? W.esc(item.title) : ''}">
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>优先级</label>
+        <select class="select" id="f_prio">${prioOpts}</select>
+      </div>
+      <div class="field grow">
+        <label>截止日期（可选）</label>
+        <input class="input" id="f_due" type="date" value="${item ? (item.due || '') : ''}">
+      </div>
+    </div>
+    <div class="field">
+      <label>备注</label>
+      <input class="input" id="f_note" placeholder="补充说明" value="${item ? W.esc(item.note || '') : ''}">
+    </div>
+    <button class="btn btn-block" style="background:var(--c-todo);margin-top:8px" onclick="saveForm('${id || ''}')">保存</button>
+  `);
+  setTimeout(() => document.getElementById('f_title').focus(), 300);
+}
+
+function saveForm(id) {
+  const title = document.getElementById('f_title').value.trim();
+  if (!title) { W.toast('请填写任务'); return; }
+  const data = {
+    title,
+    prio: document.getElementById('f_prio').value,
+    due: document.getElementById('f_due').value,
+    note: document.getElementById('f_note').value.trim()
+  };
+  const list = load();
+  if (id) {
+    const i = list.findIndex(x => x.id === id);
+    if (i >= 0) Object.assign(list[i], data);
+  } else {
+    list.push({ id: W.uid(), done: false, created: W.date.now(), ...data });
+  }
+  save(list); W.sheet.close(); W.toast('已保存'); render();
+}
+
+function editItem(id) { openForm(id); }
+function delItem(id) {
+  W.confirm('删除这个任务？', () => {
+    save(load().filter(x => x.id !== id)); W.toast('已删除'); render();
+  });
+}
+
+render();
+</script>
+</body>
+</html>
