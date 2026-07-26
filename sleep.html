@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>作息时间 · WorkBuddy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .clock-card {
+      background: linear-gradient(135deg, #eef2ff, #fff);
+      border-radius: var(--r-lg);
+      padding: 20px 16px;
+      text-align: center;
+      border: 1px solid var(--line-soft);
+      margin-bottom: 14px;
+    }
+    .clock-card .time { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; color: var(--c-sleep); }
+    .clock-card .date { font-size: 13px; color: var(--text-3); margin-top: 4px; }
+    .clock-actions { display: flex; gap: 10px; margin-bottom: 14px; }
+    .clock-btn {
+      flex: 1; padding: 14px;
+      border-radius: var(--r);
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      text-align: center;
+      transition: transform 0.12s;
+    }
+    .clock-btn:active { transform: scale(0.96); }
+    .clock-btn .ico { width: 28px; height: 28px; margin: 0 auto 6px; color: var(--c-sleep); }
+    .clock-btn .ico svg { width: 28px; height: 28px; }
+    .clock-btn .lbl { font-size: 14px; font-weight: 600; }
+    .clock-btn .val { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+    .clock-btn.active { background: var(--c-sleep); color: #fff; }
+    .clock-btn.active .ico, .clock-btn.active .val { color: #fff; }
+
+    .stat-row { display: flex; gap: 10px; margin-bottom: 14px; }
+    .stat-card { flex: 1; background: var(--bg-card); border: 1px solid var(--line-soft); border-radius: var(--r); padding: 12px; text-align: center; }
+    .stat-card .n { font-size: 18px; font-weight: 700; }
+    .stat-card .t { font-size: 11px; color: var(--text-3); }
+
+    .sleep-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--bg-card); border: 1px solid var(--line-soft); border-radius: var(--r); }
+    .sleep-item + .sleep-item { margin-top: 8px; }
+    .sleep-bar { width: 4px; align-self: stretch; border-radius: 2px; background: var(--c-sleep); opacity: 0.6; }
+    .sleep-duration { font-size: 13px; color: var(--text-3); margin-top: 3px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="navbar"></div>
+  <div class="page" id="page"></div>
+</div>
+<script src="app.js"></script>
+<script>
+const KEY = 'sleep';
+document.querySelector('.navbar').innerHTML = `
+  <div class="nav-left"><button class="icon-btn" onclick="history.back()">${W.icon.back}</button></div>
+  <h1>作息时间</h1>
+  <div class="nav-right"></div>`;
+
+function load() { return W.store.get(KEY, []); }
+function save(list) { W.store.set(KEY, list); }
+
+function calcDuration(bed, wake) {
+  if (!bed || !wake) return null;
+  const b = new Date(bed), w = new Date(wake);
+  let ms = w - b;
+  if (ms < 0) ms += 86400000;
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  return { h, m, total: h + m / 60 };
+}
+
+function fmtDur(d) {
+  if (!d) return '--';
+  return d.h + '小时' + (d.m > 0 ? d.m + '分' : '');
+}
+
+function render() {
+  const list = load().sort((a, b) => b.date.localeCompare(a.date));
+  const today = W.date.today();
+  const todayRec = list.find(x => x.date === today) || {};
+
+  // 本周统计
+  const weekAgo = new Date(); weekAgo.setDate(weekAgo.getDate() - 6);
+  const weekList = list.filter(x => new Date(x.date) >= weekAgo && x.bedTime && x.wakeTime);
+  const avgSleep = weekList.length > 0
+    ? (weekList.reduce((s, x) => s + calcDuration(x.bedTime, x.wakeTime).total, 0) / weekList.length).toFixed(1)
+    : '--';
+
+  let html = `<div class="clock-card">
+    <div class="time" id="liveClock">${W.date.fmtTime(new Date())}</div>
+    <div class="date">${today} 周${'日一二三四五六'[new Date().getDay()]}</div>
+  </div>`;
+
+  html += `<div class="clock-actions">
+    <div class="clock-btn ${todayRec.bedTime ? 'active' : ''}" onclick="punch('bed')">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg></div>
+      <div class="lbl">入睡打卡</div>
+      <div class="val">${todayRec.bedTime ? W.date.fmtTime(new Date(todayRec.bedTime)) : '点击打卡'}</div>
+    </div>
+    <div class="clock-btn ${todayRec.wakeTime ? 'active' : ''}" onclick="punch('wake')">
+      <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg></div>
+      <div class="lbl">起床打卡</div>
+      <div class="val">${todayRec.wakeTime ? W.date.fmtTime(new Date(todayRec.wakeTime)) : '点击打卡'}</div>
+    </div>
+  </div>`;
+
+  const dur = calcDuration(todayRec.bedTime, todayRec.wakeTime);
+  html += `<div class="stat-row">
+    <div class="stat-card"><div class="n">${fmtDur(dur)}</div><div class="t">今日睡眠</div></div>
+    <div class="stat-card"><div class="n">${avgSleep}${avgSleep !== '--' ? 'h' : ''}</div><div class="t">本周平均</div></div>
+    <div class="stat-card"><div class="n">${weekList.length}</div><div class="t">本周记录</div></div>
+  </div>`;
+
+  html += `<div class="section-title">历史记录</div>`;
+  const histList = list.filter(x => x.bedTime || x.wakeTime);
+  if (histList.length === 0) html += W.empty('还没有作息记录');
+  else {
+    histList.slice(0, 30).forEach(x => {
+      const d = calcDuration(x.bedTime, x.wakeTime);
+      const q = d ? (d.total >= 7 ? '充足' : d.total >= 5 ? '尚可' : '不足') : '';
+      const qColor = d ? (d.total >= 7 ? 'var(--success)' : d.total >= 5 ? 'var(--warn)' : 'var(--danger)') : 'var(--text-3)';
+      html += `<div class="sleep-item fade-in">
+        <div class="sleep-bar"></div>
+        <div class="grow">
+          <div class="between">
+            <span style="font-weight:600">${x.date}</span>
+            ${q ? `<span class="tag" style="color:${qColor};background:${qColor}11">${q}</span>` : ''}
+          </div>
+          <div class="sleep-duration">
+            ${x.bedTime ? '入睡 ' + W.date.fmtTime(new Date(x.bedTime)) : '未记录入睡'}
+            ${x.wakeTime ? ' · 起床 ' + W.date.fmtTime(new Date(x.wakeTime)) : ''}
+            ${d ? ' · 睡眠 ' + fmtDur(d) : ''}
+          </div>
+        </div>
+        <button class="icon-btn" onclick="delDay('${x.id}')">${W.icon.trash}</button>
+      </div>`;
+    });
+  }
+  document.getElementById('page').innerHTML = html;
+}
+
+function punch(type) {
+  const list = load();
+  let rec = list.find(x => x.date === W.date.today());
+  if (!rec) { rec = { id: W.uid(), date: W.date.today() }; list.push(rec); }
+  const field = type === 'bed' ? 'bedTime' : 'wakeTime';
+  if (rec[field]) {
+    W.confirm('已打卡，是否更新为当前时间？', () => {
+      rec[field] = W.date.now();
+      save(list); W.toast('已更新'); render();
+    });
+  } else {
+    rec[field] = W.date.now();
+    save(list); W.toast(type === 'bed' ? '已记录入睡' : '已记录起床'); render();
+  }
+}
+
+function delDay(id) {
+  W.confirm('删除这天记录？', () => {
+    save(load().filter(x => x.id !== id)); W.toast('已删除'); render();
+  });
+}
+
+// 实时时钟
+setInterval(() => {
+  const el = document.getElementById('liveClock');
+  if (el) el.textContent = W.date.fmtTime(new Date());
+}, 1000);
+
+render();
+</script>
+</body>
+</html>
