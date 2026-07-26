@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#fafaf9">
+  <title>WorkBuddy 生活助手</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    /* 首页专属样式 */
+    .home-hero { padding: 24px 16px 8px; }
+    .home-hero .greet { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+    .home-hero .date { font-size: 13px; color: var(--text-3); margin-top: 4px; }
+    .home-hero .summary {
+      margin-top: 16px;
+      background: var(--bg-card);
+      border-radius: var(--r-lg);
+      padding: 14px 16px;
+      display: flex;
+      gap: 8px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--line-soft);
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .home-hero .summary::-webkit-scrollbar { display: none; }
+    .stat-chip {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 12px;
+      border-right: 1px solid var(--line-soft);
+      min-width: 78px;
+    }
+    .stat-chip:last-child { border-right: none; }
+    .stat-chip .num { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    .stat-chip .lbl { font-size: 11px; color: var(--text-3); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      padding: 16px;
+    }
+    .module {
+      background: var(--bg-card);
+      border-radius: var(--r-lg);
+      padding: 18px 14px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--line-soft);
+      transition: transform 0.12s;
+      position: relative;
+      overflow: hidden;
+    }
+    .module:active { transform: scale(0.97); }
+    .module .icon-wrap {
+      width: 40px; height: 40px;
+      border-radius: var(--r);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 14px;
+    }
+    .module .icon-wrap svg { width: 22px; height: 22px; }
+    .module .name { font-size: 15px; font-weight: 600; }
+    .module .desc { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+    .module .badge {
+      position: absolute;
+      top: 14px; right: 14px;
+      min-width: 18px; height: 18px;
+      padding: 0 6px;
+      border-radius: 9px;
+      background: var(--text);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .home-foot { text-align: center; padding: 24px 16px 40px; color: var(--text-3); font-size: 12px; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="home-hero">
+    <div class="greet" id="greet">你好</div>
+    <div class="date" id="dateStr"></div>
+    <div class="summary" id="summary"></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="home-foot">WorkBuddy · 生活助手</div>
+</div>
+
+<script src="app.js"></script>
+<script>
+/* 9 大模块配置 */
+const MODULES = [
+  { key: 'diet',   name: '饮食记录', desc: '三餐 · 热量 · 感受', color: 'var(--c-diet)',  soft: '#fee4e2', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 010 8h-1"/><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>' },
+  { key: 'todo',   name: '日程待办', desc: '清单 · 勾选 · 提醒', color: 'var(--c-todo)',  soft: '#dbeafe', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>' },
+  { key: 'sleep',  name: '作息时间', desc: '睡眠 · 打卡 · 统计', color: 'var(--c-sleep)', soft: '#e0e7ff', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>' },
+  { key: 'mood',   name: '心情日记', desc: '情绪 · 随笔 · 归档', color: 'var(--c-mood)',  soft: '#fce7f3', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>' },
+  { key: 'cat',    name: '我的三咪', desc: '相册 · 日常 · 喂养', color: 'var(--c-cat)',   soft: '#fef3c7', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l3-3v6l5 1-5 1v6l-3-3-3 3v-6L4 9l5-1V2l3 3z"/></svg>' },
+  { key: 'plant',  name: '我的绿植', desc: '养护 · 浇水 · 生长', color: 'var(--c-plant)', soft: '#dcfce7', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22V8"/><path d="M12 14c0-4 4-6 8-6-2 4-4 6-8 6z"/><path d="M12 12c0-4-4-6-8-6 2 4 4 6 8 6z"/></svg>' },
+  { key: 'drink',  name: '奶茶咖啡', desc: '打卡 · 饮用 · 口味', color: 'var(--c-drink)', soft: '#f3e8ff', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 010 8h-1"/><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>' },
+  { key: 'birth',  name: '亲友生日', desc: '录入 · 倒计时 · 提醒', color: 'var(--c-birth)', soft: '#ffe4e6', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-8H4v8M1 21h22M4 13V9a2 2 0 012-2h12a2 2 0 012 2v4M7 7V4M17 7V4"/></svg>' },
+  { key: 'craft',  name: '我的手工', desc: '存档 · 进度 · 材料', color: 'var(--c-craft)', soft: '#ccfbf1', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>' }
+];
+
+/* 问候语 */
+function renderGreet() {
+  const h = new Date().getHours();
+  let g = '夜深了';
+  if (h >= 5 && h < 11) g = '早上好';
+  else if (h >= 11 && h < 14) g = '中午好';
+  else if (h >= 14 && h < 18) g = '下午好';
+  else if (h >= 18 && h < 23) g = '晚上好';
+  document.getElementById('greet').textContent = g;
+  const w = ['日','一','二','三','四','五','六'][new Date().getDay()];
+  document.getElementById('dateStr').textContent = `${W.date.today()} 周${w}`;
+}
+
+/* 顶部统计：各模块今日/待办数 */
+function renderSummary() {
+  const today = W.date.today();
+  const diet = W.store.get('diet', []).filter(x => x.date === today).length;
+  const todo = W.store.get('todo', []).filter(x => !x.done).length;
+  const mood = W.store.get('mood', []).filter(x => x.date === today).length;
+  const drink = W.store.get('drink', []).filter(x => x.date === today).length;
+  const chips = [
+    { num: diet,  lbl: '今日饮食' },
+    { num: todo,  lbl: '待办' },
+    { num: mood,  lbl: '今日心情' },
+    { num: drink, lbl: '今日饮品' }
+  ];
+  document.getElementById('summary').innerHTML = chips.map(c =>
+    `<div class="stat-chip"><span class="num">${c.num}</span><span class="lbl">${c.lbl}</span></div>`
+  ).join('');
+}
+
+/* 渲染模块网格 */
+function renderGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = MODULES.map(m => {
+    // 角标：待办数、生日倒计时
+    let badge = '';
+    if (m.key === 'todo') {
+      const n = W.store.get('todo', []).filter(x => !x.done).length;
+      if (n > 0) badge = `<span class="badge">${n}</span>`;
+    } else if (m.key === 'birth') {
+      const list = W.store.get('birth', []);
+      const soon = list.filter(b => {
+        const d = W.date.daysTo(W.date.nextBirthday(b.mmdd));
+        return d >= 0 && d <= 7;
+      }).length;
+      if (soon > 0) badge = `<span class="badge" style="background:var(--c-birth)">${soon}</span>`;
+    } else if (m.key === 'plant') {
+      const list = W.store.get('plant', []);
+      const today = W.date.today();
+      const due = list.filter(p => p.nextWater && W.date.daysTo(p.nextWater) <= 0).length;
+      if (due > 0) badge = `<span class="badge" style="background:var(--c-plant)">${due}</span>`;
+    }
+    return `<a class="module" href="${m.key}.html" style="color:inherit">
+      ${badge}
+      <div class="icon-wrap" style="background:${m.soft};color:${m.color}">${m.icon}</div>
+      <div class="name">${m.name}</div>
+      <div class="desc">${m.desc}</div>
+    </a>`;
+  }).join('');
+}
+
+renderGreet();
+renderSummary();
+renderGrid();
+</script>
+</body>
+</html>
