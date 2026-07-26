@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf9">
+  <title>饮食记录 · WorkBuddy</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .day-summary {
+      background: linear-gradient(135deg, #fff5f3, #fff);
+      border-radius: var(--r-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+      border: 1px solid var(--line-soft);
+    }
+    .day-summary .cal { font-size: 28px; font-weight: 700; color: var(--c-diet); letter-spacing: -0.02em; }
+    .day-summary .cal-unit { font-size: 13px; color: var(--text-3); margin-left: 2px; }
+    .day-summary .lbl { font-size: 12px; color: var(--text-3); }
+    .day-summary .meals { display: flex; gap: 14px; margin-top: 12px; }
+    .day-summary .meals > div { flex: 1; text-align: center; }
+    .day-summary .meals .n { font-size: 16px; font-weight: 600; }
+    .day-summary .meals .t { font-size: 11px; color: var(--text-3); }
+
+    .meal-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+    .tag-breakfast { background: #fef3c7; color: #92400e; }
+    .tag-lunch { background: #dcfce7; color: #166534; }
+    .tag-dinner { background: #dbeafe; color: #1e40af; }
+    .tag-snack { background: #fce7f3; color: #9d174d; }
+    .tag-drink { background: #f3e8ff; color: #6b21a8; }
+
+    .feel { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+    .cal-pill { font-size: 13px; font-weight: 600; color: var(--c-diet); }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="navbar"></div>
+  <div class="page" id="page"></div>
+  <button class="fab" onclick="openForm()"></button>
+</div>
+<script src="app.js"></script>
+<script>
+const KEY = 'diet';
+const MEALS = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐', drink: '饮品' };
+
+// 注入导航栏
+document.querySelector('.navbar').innerHTML = `
+  <div class="nav-left"><button class="icon-btn" onclick="history.back()">${W.icon.back}</button></div>
+  <h1>饮食记录</h1>
+  <div class="nav-right"></div>`;
+// 注入浮动按钮图标
+document.querySelector('.fab').innerHTML = W.icon.plus;
+
+function load() { return W.store.get(KEY, []); }
+function save(list) { W.store.set(KEY, list); }
+
+function render() {
+  const list = load().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  const today = W.date.today();
+  const todayList = list.filter(x => x.date === today);
+  const todayCal = todayList.reduce((s, x) => s + (Number(x.cal) || 0), 0);
+  const mealCount = {};
+  ['breakfast','lunch','dinner','snack','drink'].forEach(m => { mealCount[m] = todayList.filter(x => x.meal === m).length; });
+
+  let html = `<div class="day-summary">
+    <div><span class="cal">${todayCal}</span><span class="cal-unit"> kcal</span></div>
+    <div class="lbl">今日摄入热量 · ${W.date.today()}</div>
+    <div class="meals">
+      <div><div class="n">${mealCount.breakfast}</div><div class="t">早餐</div></div>
+      <div><div class="n">${mealCount.lunch}</div><div class="t">午餐</div></div>
+      <div><div class="n">${mealCount.dinner}</div><div class="t">晚餐</div></div>
+      <div><div class="n">${mealCount.snack + mealCount.drink}</div><div class="t">加餐/饮品</div></div>
+    </div>
+  </div>`;
+
+  // 按日期分组
+  const grouped = {};
+  list.forEach(x => { (grouped[x.date] = grouped[x.date] || []).push(x); });
+  const dates = Object.keys(grouped).sort().reverse();
+
+  if (dates.length === 0) { html += W.empty('还没有记录，点击 + 添加'); }
+  dates.forEach(d => {
+    if (d !== today) html += `<div class="section-title">${d}</div>`;
+    grouped[d].forEach(x => {
+      html += `<div class="list-item fade-in">
+        <div class="grow">
+          <div class="between">
+            <span class="meal-tag tag-${x.meal}">${MEALS[x.meal]}</span>
+            <span class="cal-pill">${x.cal || 0} kcal</span>
+          </div>
+          <div style="margin-top:6px;font-weight:500">${W.esc(x.food || '未填写')}</div>
+          ${x.feel ? `<div class="feel">感受 · ${W.esc(x.feel)}</div>` : ''}
+          <div class="tiny muted" style="margin-top:4px">${x.time || ''}</div>
+        </div>
+        <div class="row">
+          <button class="icon-btn" onclick="editItem('${x.id}')">${W.icon.edit}</button>
+          <button class="icon-btn" onclick="delItem('${x.id}')">${W.icon.trash}</button>
+        </div>
+      </div>`;
+    });
+  });
+  document.getElementById('page').innerHTML = html;
+}
+
+function openForm(id) {
+  const list = load();
+  const item = id ? list.find(x => x.id === id) : null;
+  const now = new Date();
+  const defaultMeal = (() => {
+    const h = now.getHours();
+    if (h < 10) return 'breakfast';
+    if (h < 14) return 'lunch';
+    if (h < 17) return 'snack';
+    if (h < 21) return 'dinner';
+    return 'snack';
+  })();
+  const mealOpts = Object.entries(MEALS).map(([k, v]) =>
+    `<option value="${k}" ${item && item.meal === k ? 'selected' : (!item && k === defaultMeal ? 'selected' : '')}>${v}</option>`
+  ).join('');
+
+  W.sheet.open(`
+    <div class="sheet-title">${id ? '编辑记录' : '添加饮食'}</div>
+    <div class="field">
+      <label>餐次</label>
+      <select class="select" id="f_meal">${mealOpts}</select>
+    </div>
+    <div class="field">
+      <label>食物</label>
+      <input class="input" id="f_food" placeholder="如：燕麦粥、鸡腿饭" value="${item ? W.esc(item.food) : ''}">
+    </div>
+    <div class="row" style="gap:12px">
+      <div class="field grow">
+        <label>热量 (kcal)</label>
+        <input class="input" id="f_cal" type="number" inputmode="numeric" placeholder="0" value="${item ? (item.cal || '') : ''}">
+      </div>
+      <div class="field grow">
+        <label>时间</label>
+        <input class="input" id="f_time" type="time" value="${item ? (item.time || '') : W.date.fmtTime(now)}">
+      </div>
+    </div>
+    <div class="field">
+      <label>饮食感受</label>
+      <textarea class="textarea" id="f_feel" rows="2" placeholder="口味、饱腹感、心情…">${item ? W.esc(item.feel) : ''}</textarea>
+    </div>
+    <button class="btn btn-block" style="background:var(--c-diet);margin-top:8px" onclick="saveForm('${id || ''}')">保存</button>
+  `);
+  setTimeout(() => document.getElementById('f_food').focus(), 300);
+}
+
+function saveForm(id) {
+  const data = {
+    meal: document.getElementById('f_meal').value,
+    food: document.getElementById('f_food').value.trim(),
+    cal: Number(document.getElementById('f_cal').value) || 0,
+    time: document.getElementById('f_time').value,
+    feel: document.getElementById('f_feel').value.trim()
+  };
+  if (!data.food) { W.toast('请填写食物'); return; }
+  const list = load();
+  if (id) {
+    const i = list.findIndex(x => x.id === id);
+    if (i >= 0) list[i] = { ...list[i], ...data };
+  } else {
+    list.push({ id: W.uid(), date: W.date.today(), ...data });
+  }
+  save(list);
+  W.sheet.close();
+  W.toast('已保存');
+  render();
+}
+
+function editItem(id) { openForm(id); }
+function delItem(id) {
+  W.confirm('删除这条记录？', () => {
+    save(load().filter(x => x.id !== id));
+    W.toast('已删除');
+    render();
+  });
+}
+
+render();
+</script>
+</body>
+</html>
